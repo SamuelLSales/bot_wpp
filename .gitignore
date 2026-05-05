@@ -1,0 +1,27 @@
+# Arquivos sensíveis e dados
+.env
+*.csv
+*.json
+*.txt
+*.key
+*.pem
+
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# Logs
+logs/
+*.log
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# IDEs e temporários
+.vscode/
+.idea/
+*.tmp
