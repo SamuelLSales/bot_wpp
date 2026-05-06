@@ -397,7 +397,10 @@ def get_open_positions(symbol: Optional[str] = None) -> list:
         positions = mt5.positions_get(symbol=symbol)
     else:
         positions = mt5.positions_get()
-    return list(positions) if positions else []
+    return results
+
+
+
 def close_all_positions() -> list[dict]:
     """
     Fecha todas as posições abertas no terminal (relacionadas ao magic number do bot).
@@ -414,10 +417,10 @@ def close_all_positions() -> list[dict]:
     
     results = []
     for pos in positions:
-        # Só fecha se for do nosso magic number ou se o usuário quiser fechar tudo
-        # Por segurança, vamos fechar apenas as do nosso MAGIC_NUMBER para não interferir em outras operações manuais
+        # Só fecha se for do nosso magic number para não interferir em operações manuais
         if pos.magic == config.MAGIC_NUMBER:
             res = close_mt5_position(pos.symbol)
             results.append(res)
             
     return results
+
