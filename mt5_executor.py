@@ -385,7 +385,6 @@ def close_mt5_position(symbol: str) -> dict:
         
     msg = f"✅ Posição {symbol} fechada com sucesso. Ticket da ordem de fechamento: {result.order}"
     log.info(msg)
-    log_operation("CLOSE", symbol, True, str(result.order), msg)
     return {"success": True, "message": msg, "ticket": result.order}
 
 
@@ -397,7 +396,7 @@ def get_open_positions(symbol: Optional[str] = None) -> list:
         positions = mt5.positions_get(symbol=symbol)
     else:
         positions = mt5.positions_get()
-    return results
+    return positions
 
 
 
