@@ -199,24 +199,35 @@ def execute_mt5_order(signal: dict) -> dict:
 
     # ── Montar requisição ─────────────────────────────────────────────────────
     symbol_info = mt5.symbol_info(symbol)
+    if symbol_info is None:
+        result_base["message"] = f"Não foi possível obter informações de {symbol}."
+        return result_base
+
+    # Obtém limites do contrato (mínimo e passo)
+    vol_min  = symbol_info.volume_min
+    vol_step = symbol_info.volume_step
+    
+    # Volume base inicial (padrão do config ou do sinal)
+    volume = float(signal.get("volume", config.DEFAULT_VOLUME))
 
     # ── Calcular Volume Dinâmico (Financeiro Fixo) ────────────────────────────
     if config.FIXED_CAPITAL_PER_TRADE > 0:
         raw_volume = config.FIXED_CAPITAL_PER_TRADE / price
-        # Tenta obter o passo padrão do contrato. Na B3, geralmente opções têm volume_step de 100
-        lot_step = symbol_info.volume_step if symbol_info and symbol_info.volume_step > 0 else 100.0
-        
-        # Arredonda o volume baseando-se no lote padrão (para baixo, mantendo segurança)
-        calculated_volume = (raw_volume // lot_step) * lot_step
-        
-        if calculated_volume < lot_step:
-            log.warning("🔴 Capital (%.2f) insuficiente para comprar 1 lote de %s (custa %.2f). Usando volume mínimo de %.0f", 
-                        config.FIXED_CAPITAL_PER_TRADE, symbol, price * lot_step, lot_step)
-            volume = lot_step
-        else:
-            volume = calculated_volume
-        
-        log.info("💰 Capital Fixo Alvo: R$ %.2f | Preço: %.2f | Volume Calculado: %.0f", config.FIXED_CAPITAL_PER_TRADE, price, volume)
+        # Arredonda o volume baseando-se no passo do lote (para baixo)
+        volume = (raw_volume // vol_step) * vol_step
+        log.info("💰 Capital Fixo Alvo: R$ %.2f | Preço: %.2f | Volume Calculado: %.0f", 
+                 config.FIXED_CAPITAL_PER_TRADE, price, volume)
+
+    # ── Garantir Volume Mínimo e Múltiplo do Passo ────────────────────────────
+    if volume < vol_min:
+        log.warning("⚠️ Volume %.0f abaixo do mínimo (%.0f) para %s. Ajustando para o mínimo.", 
+                    volume, vol_min, symbol)
+        volume = vol_min
+    else:
+        # Garante que o volume é múltiplo do passo (ex: 100 em 100)
+        volume = (volume // vol_step) * vol_step
+
+    log.info("📊 Volume Final para execução: %.0f (Mín: %.0f | Passo: %.0f)", volume, vol_min, vol_step)
 
     # ── Verificação de risco da banca de garantia ─────────────────────────────
     if config.MAX_RISK_PERCENT > 0:
