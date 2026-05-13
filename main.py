@@ -50,6 +50,10 @@ async def lifespan(app: FastAPI):
     # Inicia o monitor de posições em background
     position_monitor.start()
 
+    # Limpa backlog de notificações antes de registrar o webhook
+    # (evita que mensagens antigas acumuladas bloqueiem alertas novos)
+    wpp.clear_notifications_queue()
+
     # Configura o webhook na Green-API (se WEBHOOK_URL estiver definida)
     if config.WEBHOOK_URL:
         webhook_endpoint = f"{config.WEBHOOK_URL.rstrip('/')}/webhook"

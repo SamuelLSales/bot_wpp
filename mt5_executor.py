@@ -11,6 +11,7 @@ Responsabilidades:
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Optional
 
@@ -213,8 +214,8 @@ def execute_mt5_order(signal: dict) -> dict:
     # ── Calcular Volume Dinâmico (Financeiro Fixo) ────────────────────────────
     if config.FIXED_CAPITAL_PER_TRADE > 0:
         raw_volume = config.FIXED_CAPITAL_PER_TRADE / price
-        # Arredonda o volume baseando-se no passo do lote (para baixo)
-        volume = (raw_volume // vol_step) * vol_step
+        # Arredonda o volume baseando-se no passo do lote (para cima, garantindo >= capital alvo)
+        volume = math.ceil(raw_volume / vol_step) * vol_step
         log.info("💰 Capital Fixo Alvo: R$ %.2f | Preço: %.2f | Volume Calculado: %.0f", 
                  config.FIXED_CAPITAL_PER_TRADE, price, volume)
 

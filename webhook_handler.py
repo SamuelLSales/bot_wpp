@@ -21,6 +21,8 @@ log = get_logger(__name__)
 # Fuso horário de Brasília (UTC-3)
 _BRT = timezone(timedelta(hours=-3))
 
+
+
 # ── Controle de anti-duplicação ───────────────────────────────────────────────
 # symbol → timestamp da última execução
 _recent_signals: dict[str, float] = {}
@@ -67,7 +69,8 @@ def process_notification(payload: dict) -> Optional[dict]:
     if msg_timestamp:
         age = int(time.time()) - msg_timestamp
         if age > 120:
-            log.warning("⏳ Mensagem ignorada — muito antiga (%d s).", age)
+            # Log silencioso para não poluir o console com backlog
+            log.debug("⏳ Mensagem ignorada — muito antiga (%d s).", age)
             return None
 
     # ── 3. Verificar grupo alvo ───────────────────────────────────────────────

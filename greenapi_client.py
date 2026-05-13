@@ -54,6 +54,29 @@ def set_webhook_settings(webhook_url: str) -> bool:
         return False
 
 
+
+def clear_notifications_queue() -> int:
+    """
+    Limpa a fila de notificações pendentes da instância Green-API.
+
+    Útil para evitar que mensagens antigas acumuladas (backlog) sejam
+    entregues no startup e bloqueiem a chegada de mensagens novas.
+
+    Retorna o número de notificações removidas, ou -1 em caso de erro.
+    """
+    url = f"{_BASE}/clearMessagesQueue/{_TOKEN}"
+    try:
+        resp = httpx.get(url, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+        count = data.get("deletedMessages", 0)
+        log.info("🧹 Fila de notificações limpa: %d mensagens removidas", count)
+        return count
+    except Exception as exc:
+        log.warning("Não foi possível limpar fila de notificações: %s", exc)
+        return -1
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # Envio de Mensagens (apenas para uso interno / confirmações)
 # ═════════════════════════════════════════════════════════════════════════════
