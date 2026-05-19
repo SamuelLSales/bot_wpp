@@ -47,7 +47,10 @@ def _is_market_open() -> bool:
     if now_brt.weekday() >= 5:
         return False
     open_time  = now_brt.replace(hour=config.MARKET_OPEN_HOUR,  minute=config.MARKET_OPEN_MIN,  second=0, microsecond=0)
-    close_time = now_brt.replace(hour=config.MARKET_CLOSE_HOUR, minute=config.MARKET_CLOSE_MIN, second=0, microsecond=0)
+    if config.AUTO_CLOSE_ENABLED:
+        close_time = now_brt.replace(hour=config.AUTO_CLOSE_HOUR, minute=config.AUTO_CLOSE_MIN, second=0, microsecond=0)
+    else:
+        close_time = now_brt.replace(hour=config.MARKET_CLOSE_HOUR, minute=config.MARKET_CLOSE_MIN, second=0, microsecond=0)
     return open_time <= now_brt <= close_time
 
 

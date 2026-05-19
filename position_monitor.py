@@ -9,19 +9,24 @@ import csv
 import os
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone, time as dt_time
 from typing import Optional
 
 import MetaTrader5 as mt5
 
+import config
 from logger import get_logger
 
 log = get_logger("position_monitor")
+
+# Fuso horário de Brasília (UTC-3)
+_BRT = timezone(timedelta(hours=-3))
 
 # ── Estado interno ────────────────────────────────────────────────────────────
 # ticket → {symbol, entry_price, volume, capital_r, option_type, target, stop}
 _tracked: dict[int, dict] = {}
 _lock = threading.Lock()
+_last_auto_close_date: Optional[object] = None
 
 _POLL_INTERVAL_SECONDS = 30   # Verifica a cada 30 segundos
 _CSV_FILE = "operacoes.csv"
@@ -106,6 +111,19 @@ def log_open_failed_to_csv(symbol: str, price: float, option_type: str, message:
 
 def start() -> None:
     """Inicia o monitor em thread daemon."""
+    global _last_auto_close_date
+    if config.AUTO_CLOSE_ENABLED:
+        now_brt = datetime.now(_BRT)
+        target_time = dt_time(config.AUTO_CLOSE_HOUR, config.AUTO_CLOSE_MIN)
+        if now_brt.time() >= target_time:
+            # Se iniciou depois do horário, já considera como "executado" para hoje
+            # para evitar encerramento indesejado de posições de teste abertas pós-horário.
+            _last_auto_close_date = now_brt.date()
+            log.info(
+                "⏰ Bot iniciado após o horário de auto-close (%02d:%02d). Auto-close desativado para hoje.",
+                config.AUTO_CLOSE_HOUR, config.AUTO_CLOSE_MIN
+            )
+
     t = threading.Thread(target=_loop, daemon=True, name="PositionMonitor")
     t.start()
     log.info("📊 Monitor de posições iniciado (verificação a cada %ds)", _POLL_INTERVAL_SECONDS)
@@ -117,8 +135,56 @@ def _loop() -> None:
         time.sleep(_POLL_INTERVAL_SECONDS)
         try:
             _check_closed_positions()
+            _check_auto_close_time()
         except Exception as exc:
             log.error("Erro no monitor de posições: %s", exc)
+
+
+def _check_auto_close_time() -> None:
+    """Verifica se chegou o horário de encerramento automático das operações."""
+    global _last_auto_close_date
+
+    if not config.AUTO_CLOSE_ENABLED:
+        return
+
+    now_brt = datetime.now(_BRT)
+
+    # Ignora finais de semana
+    if now_brt.weekday() >= 5:
+        return
+
+    # Horário alvo para fechamento
+    target_time = dt_time(config.AUTO_CLOSE_HOUR, config.AUTO_CLOSE_MIN)
+
+    # Se o horário atual for maior ou igual ao horário alvo
+    if now_brt.time() >= target_time:
+        current_date = now_brt.date()
+        # Se ainda não fechamos as operações hoje
+        if _last_auto_close_date != current_date:
+            log.info(
+                "⏰ Horário de fechamento automático atingido (%s BRT). Encerrando todas as operações...",
+                now_brt.strftime("%H:%M:%S")
+            )
+
+            import mt5_executor as mt5_exec
+            try:
+                results = mt5_exec.close_all_positions()
+                if results:
+                    log.info("Resultados do fechamento automático: %s", results)
+
+                    # Notifica via WhatsApp que as ordens foram encerradas automaticamente
+                    import greenapi_client as wpp
+                    wpp.send_text_to_self(
+                        f"⏰ BOT — ENCERRAMENTO AUTOMÁTICO\n"
+                        f"Horário limite de {config.AUTO_CLOSE_HOUR:02d}:{config.AUTO_CLOSE_MIN:02d} atingido.\n"
+                        f"Todas as operações ativas foram encerradas automaticamente."
+                    )
+                else:
+                    log.info("Nenhuma operação ativa para encerramento automático.")
+            except Exception as e:
+                log.error("Erro ao executar encerramento automático de posições: %s", e)
+            finally:
+                _last_auto_close_date = current_date
 
 
 def _check_closed_positions() -> None:

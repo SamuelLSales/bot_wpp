@@ -47,6 +47,12 @@ MARKET_OPEN_MIN:    int = int(os.getenv("MARKET_OPEN_MIN",   "0"))
 MARKET_CLOSE_HOUR:  int = int(os.getenv("MARKET_CLOSE_HOUR", "17"))
 MARKET_CLOSE_MIN:   int = int(os.getenv("MARKET_CLOSE_MIN",  "25"))
 
+# ── Horário de Encerramento Automático ────────────────────────────────────────
+AUTO_CLOSE_ENABLED: bool = os.getenv("AUTO_CLOSE_ENABLED", "True").upper() == "TRUE"
+AUTO_CLOSE_HOUR:    int  = int(os.getenv("AUTO_CLOSE_HOUR", "16"))
+AUTO_CLOSE_MIN:     int  = int(os.getenv("AUTO_CLOSE_MIN",  "40"))
+
+
 # ── MetaTrader 5 ─────────────────────────────────────────────────────────────
 MT5_LOGIN:    int = int(_require("MT5_LOGIN"))
 MT5_PASSWORD: str = _require("MT5_PASSWORD")
