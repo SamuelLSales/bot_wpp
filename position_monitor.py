@@ -28,7 +28,7 @@ _tracked: dict[int, dict] = {}
 _lock = threading.Lock()
 _last_auto_close_date: Optional[object] = None
 
-_POLL_INTERVAL_SECONDS = 30   # Verifica a cada 30 segundos
+_POLL_INTERVAL_SECONDS = 5   # Verifica a cada 5 segundos
 _CSV_FILE = "operacoes.csv"
 
 _FIELDNAMES = [
@@ -188,7 +188,7 @@ def _check_auto_close_time() -> None:
 
 
 def _check_closed_positions() -> None:
-    """Verifica se alguma posição monitorada foi fechada."""
+    """Verifica se alguma posição monitorada foi fechada ou atingiu Stop Loss / Take Profit locais."""
     with _lock:
         tickets = list(_tracked.keys())
 
@@ -197,14 +197,50 @@ def _check_closed_positions() -> None:
 
     # Conjunto de tickets ainda abertos no MT5
     open_mt5 = mt5.positions_get()
-    open_tickets = {p.ticket for p in open_mt5} if open_mt5 else set()
+    open_positions_by_ticket = {p.ticket: p for p in open_mt5} if open_mt5 else {}
 
     for ticket in tickets:
-        if ticket not in open_tickets:
+        # Se a posição não está mais no MT5 (foi fechada externamente)
+        if ticket not in open_positions_by_ticket:
             with _lock:
                 info = _tracked.pop(ticket, None)
             if info:
                 _handle_closed_position(ticket, info)
+        else:
+            # Posição ainda aberta - verifica limites locais de SL e TP
+            pos = open_positions_by_ticket[ticket]
+            with _lock:
+                info = _tracked.get(ticket)
+
+            if info:
+                symbol = info["symbol"]
+                current_price = pos.price_current
+                target = info.get("target")
+                stop = info.get("stop")
+
+                # Verifica limites (operações são de COMPRA, logo estamos long)
+                hit_tp = target is not None and target > 0 and current_price >= target
+                hit_sl = stop is not None and stop > 0 and current_price <= stop
+
+                if hit_tp or hit_sl:
+                    reason = "TAKE PROFIT (Alvo)" if hit_tp else "STOP LOSS"
+                    log.info(
+                        "🎯 Limite local atingido | %s | Ticket: %d | Preço Atual: %.2f | Limite: %.2f (%s)",
+                        symbol, ticket, current_price, target if hit_tp else stop, reason
+                    )
+                    
+                    import mt5_executor as mt5_exec
+                    # Envia ordem para fechar a posição pelo ticket específico
+                    res = mt5_exec.close_mt5_position(symbol, ticket=ticket)
+                    if res.get("success"):
+                        with _lock:
+                            _tracked.pop(ticket, None)
+                        _handle_closed_position(ticket, info)
+                    else:
+                        log.error(
+                            "❌ Falha ao tentar fechar posição de %s (ticket: %d) automaticamente: %s",
+                            symbol, ticket, res.get("message")
+                        )
 
 
 def _handle_closed_position(ticket: int, info: dict) -> None:

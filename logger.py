@@ -43,7 +43,13 @@ def get_logger(name: str) -> logging.Logger:
     logger.addHandler(fh)
 
     # ── Handler de console ────────────────────────────────────────────────────
-    ch = logging.StreamHandler(sys.stdout)
+    # Força a codificação UTF-8 no console para suportar emojis no Windows
+    stream = sys.stdout
+    if sys.platform == 'win32':
+        import io
+        stream = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+    
+    ch = logging.StreamHandler(stream)
     ch.setFormatter(logging.Formatter(_FMT_CONSOLE, datefmt=_DATE_FMT))
     logger.addHandler(ch)
 

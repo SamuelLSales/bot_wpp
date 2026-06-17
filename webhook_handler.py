@@ -28,6 +28,9 @@ _BRT = timezone(timedelta(hours=-3))
 _recent_signals: dict[str, float] = {}
 _DEDUP_WINDOW_SECONDS = 90
 
+# Registrar o momento de inicialização do bot
+BOT_STARTUP_TIME = time.time()
+
 
 def _is_duplicate(symbol: str) -> bool:
     last_ts = _recent_signals.get(symbol)
@@ -71,9 +74,13 @@ def process_notification(payload: dict) -> Optional[dict]:
     msg_timestamp = payload.get("timestamp")
     if msg_timestamp:
         age = int(time.time()) - msg_timestamp
-        if age > 120:
-            # Log silencioso para não poluir o console com backlog
-            log.debug("⏳ Mensagem ignorada — muito antiga (%d s).", age)
+        if age > 300:
+            # Se a mensagem foi enviada antes do bot ser ligado, ignoramos silenciosamente (backlog)
+            # Caso contrário, logamos um warning pois houve atraso na entrega com o bot rodando
+            if msg_timestamp < BOT_STARTUP_TIME:
+                log.debug("Mensagem antiga do backlog descartada silenciosamente: %d (idade: %d s)", msg_timestamp, age)
+            else:
+                log.warning("⏳ Mensagem ignorada — muito antiga (%d s).", age)
             return None
 
     # ── 3. Verificar grupo alvo ───────────────────────────────────────────────
@@ -111,6 +118,8 @@ def process_notification(payload: dict) -> Optional[dict]:
         extracted_text = message_data.get("textMessageData", {}).get("textMessage", "")
     elif msg_type == "extendedTextMessage":
         extracted_text = message_data.get("extendedTextMessageData", {}).get("text", "")
+    elif msg_type == "imageMessage":
+        extracted_text = message_data.get("fileMessageData", {}).get("caption", "")
 
     if not extracted_text:
         return None

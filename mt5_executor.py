@@ -196,6 +196,21 @@ def execute_mt5_order(signal: dict) -> dict:
     # Portanto, em ambos os casos, devemos COMPRAR (ORDER_TYPE_BUY).
     order_type = mt5.ORDER_TYPE_BUY
     price      = tick.ask
+
+    # Fallback se tick.ask vier 0 (sem liquidez, recém-adicionado no Market Watch, etc)
+    if price <= 0.0:
+        if getattr(tick, 'last', 0.0) > 0.0:
+            price = tick.last
+        elif getattr(tick, 'bid', 0.0) > 0.0:
+            price = tick.bid
+        elif signal.get("price"):
+            price = float(signal.get("price"))
+
+    if price <= 0.0:
+        result_base["message"] = f"Preço inválido (0.0) para {symbol}. O mercado pode estar fechado ou sem liquidez."
+        log.error(result_base["message"])
+        return result_base
+
     action_str = "COMPRA"
 
     # ── Montar requisição ─────────────────────────────────────────────────────
@@ -262,8 +277,8 @@ def execute_mt5_order(signal: dict) -> dict:
         "type":       order_type,
         "price":      price,
         "deviation":  config.PRICE_DEVIATION,
-        "sl":         round(sl_price, 2),
-        "tp":         round(tp_price, 2),
+        "sl":         0.0,
+        "tp":         0.0,
         "magic":      config.MAGIC_NUMBER,
         "comment":    f"BOT_WPP {option_type}",
         "type_time":  mt5.ORDER_TIME_GTC,
@@ -345,19 +360,24 @@ def _get_filling_mode(symbol_info) -> int:
     return mt5.ORDER_FILLING_RETURN
 
 
-def close_mt5_position(symbol: str) -> dict:
+def close_mt5_position(symbol: str, ticket: Optional[int] = None) -> dict:
     """
     Fecha a posição aberta para o símbolo informado enviando uma ordem a mercado inversa.
+    Pode opcionalmente especificar um ticket específico da posição a ser fechada.
     """
     if not ensure_connected():
         return {"success": False, "message": "Sem conexão com MT5."}
     
-    positions = mt5.positions_get(symbol=symbol)
+    if ticket is not None:
+        positions = mt5.positions_get(ticket=ticket)
+    else:
+        positions = mt5.positions_get(symbol=symbol)
+        
     if not positions:
-        log.warning("Nenhuma posição aberta encontrada para %s.", symbol)
+        log.warning("Nenhuma posição aberta encontrada para %s (ticket: %s).", symbol, ticket)
         return {"success": False, "message": f"Nenhuma posição aberta para {symbol}."}
         
-    position = positions[0]  # Pega a primeira posição
+    position = positions[0]  # Pega a posição correspondente
     tick = _get_tick(symbol)
     if not tick:
         return {"success": False, "message": f"Tick indisponível para {symbol}."}
